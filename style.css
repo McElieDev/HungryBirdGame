@@ -1,0 +1,83 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: 'Nunito', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  color: #14324b;
+  background: linear-gradient(#9ad6ff, #e6f7ff 60%, #c7f0ff);
+  overflow: hidden;
+}
+
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 0;
+  right: 0;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#hud .left, #hud .right { display: flex; gap: 12px; align-items: center; }
+.score, .shots {
+  background: rgba(255,255,255,0.85);
+  backdrop-filter: blur(6px);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+  pointer-events: auto;
+}
+
+.btn {
+  pointer-events: auto;
+  appearance: none;
+  border: none;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-weight: 800;
+  color: white;
+  background: #1971ff;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+  cursor: pointer;
+}
+.btn:hover { filter: brightness(1.05); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: #00b894; }
+
+#message {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0,0,0,0.35);
+  z-index: 20;
+}
+#message.hidden { display: none; }
+#message #message-text {
+  font-size: 28px;
+  font-weight: 800;
+  color: #0b2b42;
+  background: white;
+  padding: 16px 24px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+/* Helper: simple cartoony shadows */
+.shadow {
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,0.15));
+}
+
