@@ -608,12 +608,14 @@ class Game {
         } else {
             // Rectangle
             this.ctx.fillStyle = body.render.fillStyle || '#8B4513';
-            this.ctx.fillRect(-body.bounds.max.x + body.position.x, -body.bounds.max.y + body.position.y, 
-                            body.bounds.max.x - body.bounds.min.x, body.bounds.max.y - body.bounds.min.y);
+            const rectX = -body.bounds.max.x + body.position.x;
+            const rectY = -body.bounds.max.y + body.position.y;
+            const rectWidth = body.bounds.max.x - body.bounds.min.x;
+            const rectHeight = body.bounds.max.y - body.bounds.min.y;
+            this.ctx.fillRect(rectX, rectY, rectWidth, rectHeight);
             this.ctx.strokeStyle = '#000';
             this.ctx.lineWidth = 1;
-            this.ctx.strokeRect(-body.bounds.max.x + body.position.x, -body.bounds.max.y + body.position.y, 
-                              body.bounds.max.x - body.bounds.min.x, body.bounds.max.y - body.bounds.min.y);
+            this.ctx.strokeRect(rectX, rectY, rectWidth, rectHeight);
         }
         
         this.ctx.restore();
