@@ -1,648 +1,626 @@
-// Game state and configuration
-const GAME_CONFIG = {
-    gravity: 0.8,
-    slingshot: {
-        x: 150,
-        y: 400,
-        maxPull: 150,
-        power: 0.02
-    },
-    bird: {
-        radius: 15,
-        restitution: 0.6,
-        friction: 0.1
-    },
-    blocks: {
-        wood: { health: 1, color: '#8B4513', sound: 'wood' },
-        stone: { health: 3, color: '#696969', sound: 'stone' },
-        glass: { health: 1, color: '#87CEEB', sound: 'glass' }
-    },
-    enemies: {
-        radius: 12,
-        color: '#FF4444',
-        points: 100
-    }
-};
+// BombQuest - Ultimate Bomberman Adventure
+// Main Game Engine
 
-class Game {
+class GameEngine {
     constructor() {
         this.canvas = document.getElementById('gameCanvas');
         this.ctx = this.canvas.getContext('2d');
-        this.setupCanvas();
+        this.tileSize = 32;
+        this.cols = Math.floor(this.canvas.width / this.tileSize);
+        this.rows = Math.floor(this.canvas.height / this.tileSize);
         
-        // Matter.js setup
-        this.engine = Matter.Engine.create();
-        this.world = this.engine.world;
-        this.engine.world.gravity.y = GAME_CONFIG.gravity;
+        this.gameState = 'menu';
+        this.currentLevel = 1;
+        this.currentStage = 1;
+        this.coins = 0;
+        this.timeLeft = 120;
+        this.gameTimer = null;
         
-        // Game state
-        this.score = 0;
-        this.shots = 3;
-        this.gameState = 'playing'; // playing, won, lost
-        this.currentBird = null;
-        this.slingshotActive = false;
-        this.slingshotPull = { x: 0, y: 0 };
-        this.trajectoryPoints = [];
+        this.player = null;
+        this.enemies = [];
+        this.bombs = [];
+        this.explosions = [];
+        this.powerUps = [];
+        this.coins = [];
+        this.walls = [];
+        this.breakableWalls = [];
         
-        // Audio context for sound effects
-        this.audioContext = null;
-        this.sounds = {};
+        this.keys = {};
+        this.lastTime = 0;
+        this.animationId = null;
         
-        // Particles
-        this.particles = [];
+        this.soundEnabled = true;
+        this.musicEnabled = true;
         
+        this.init();
+    }
+    
+    init() {
         this.setupEventListeners();
-        this.setupAudio();
-        this.createLevel();
+        this.loadGameData();
+        this.createLevelSelect();
         this.gameLoop();
     }
     
-    setupCanvas() {
-        this.canvas.width = window.innerWidth;
-        this.canvas.height = window.innerHeight;
-        
-        window.addEventListener('resize', () => {
-            this.canvas.width = window.innerWidth;
-            this.canvas.height = window.innerHeight;
-        });
-    }
-    
     setupEventListeners() {
-        // Mouse events
-        this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
-        this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-        this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
-        
-        // Touch events
-        this.canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e));
-        this.canvas.addEventListener('touchmove', (e) => this.handleTouchMove(e));
-        this.canvas.addEventListener('touchend', (e) => this.handleTouchEnd(e));
-        
-        // Restart button
-        document.getElementById('restartBtn').addEventListener('click', () => this.restart());
-        document.getElementById('playAgainBtn').addEventListener('click', () => this.restart());
-        
-        // Collision detection
-        Matter.Events.on(this.engine, 'collisionStart', (event) => this.handleCollision(event));
-    }
-    
-    setupAudio() {
-        try {
-            this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            this.createSounds();
-        } catch (e) {
-            console.log('Audio not supported');
-        }
-    }
-    
-    createSounds() {
-        // Simple sound generation
-        this.sounds = {
-            launch: () => this.playTone(200, 0.1, 'sawtooth'),
-            collision: () => this.playTone(150, 0.2, 'square'),
-            destruction: () => this.playTone(100, 0.3, 'sawtooth'),
-            victory: () => this.playMelody([523, 659, 784, 1047], 0.3),
-            defeat: () => this.playMelody([392, 349, 311, 277], 0.4)
-        };
-    }
-    
-    playTone(frequency, duration, type = 'sine') {
-        if (!this.audioContext) return;
-        
-        const oscillator = this.audioContext.createOscillator();
-        const gainNode = this.audioContext.createGain();
-        
-        oscillator.connect(gainNode);
-        gainNode.connect(this.audioContext.destination);
-        
-        oscillator.frequency.value = frequency;
-        oscillator.type = type;
-        
-        gainNode.gain.setValueAtTime(0.1, this.audioContext.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + duration);
-        
-        oscillator.start(this.audioContext.currentTime);
-        oscillator.stop(this.audioContext.currentTime + duration);
-    }
-    
-    playMelody(frequencies, noteDuration) {
-        frequencies.forEach((freq, index) => {
-            setTimeout(() => this.playTone(freq, noteDuration), index * noteDuration * 1000);
-        });
-    }
-    
-    createLevel() {
-        // Clear existing bodies
-        Matter.World.clear(this.world, false);
-        
-        // Create ground
-        const ground = Matter.Bodies.rectangle(
-            this.canvas.width / 2, 
-            this.canvas.height - 10, 
-            this.canvas.width, 
-            20, 
-            { isStatic: true, render: { fillStyle: '#8B4513' } }
-        );
-        Matter.World.add(this.world, ground);
-        
-        // Create left wall
-        const leftWall = Matter.Bodies.rectangle(
-            10, 
-            this.canvas.height / 2, 
-            20, 
-            this.canvas.height, 
-            { isStatic: true, render: { fillStyle: '#8B4513' } }
-        );
-        Matter.World.add(this.world, leftWall);
-        
-        // Create right wall
-        const rightWall = Matter.Bodies.rectangle(
-            this.canvas.width - 10, 
-            this.canvas.height / 2, 
-            20, 
-            this.canvas.height, 
-            { isStatic: true, render: { fillStyle: '#8B4513' } }
-        );
-        Matter.World.add(this.world, rightWall);
-        
-        // Create level structures
-        this.createBlockStructure(600, 300, 'wood', 3, 2);
-        this.createBlockStructure(700, 300, 'stone', 2, 3);
-        this.createBlockStructure(800, 300, 'glass', 4, 1);
-        
-        // Add enemies
-        this.enemies = [];
-        this.enemies.push(this.createEnemy(650, 250));
-        this.enemies.push(this.createEnemy(750, 200));
-        this.enemies.push(this.createEnemy(850, 250));
-        
-        // Create slingshot
-        this.createSlingshot();
-    }
-    
-    createBlockStructure(x, y, type, width, height) {
-        const blockWidth = 40;
-        const blockHeight = 40;
-        const blocks = [];
-        
-        for (let i = 0; i < width; i++) {
-            for (let j = 0; j < height; j++) {
-                const blockX = x + i * blockWidth;
-                const blockY = y - j * blockHeight;
-                
-                const block = Matter.Bodies.rectangle(
-                    blockX, 
-                    blockY, 
-                    blockWidth - 2, 
-                    blockHeight - 2,
-                    {
-                        restitution: 0.4,
-                        friction: 0.3,
-                        render: { fillStyle: GAME_CONFIG.blocks[type].color },
-                        blockType: type,
-                        health: GAME_CONFIG.blocks[type].health
-                    }
-                );
-                
-                blocks.push(block);
-                Matter.World.add(this.world, block);
+        // Keyboard events
+        document.addEventListener('keydown', (e) => {
+            this.keys[e.code] = true;
+            if (e.code === 'KeyP' && this.gameState === 'playing') {
+                this.pauseGame();
             }
-        }
-        
-        return blocks;
-    }
-    
-    createEnemy(x, y) {
-        const enemy = Matter.Bodies.circle(x, y, GAME_CONFIG.enemies.radius, {
-            restitution: 0.6,
-            friction: 0.1,
-            render: { fillStyle: GAME_CONFIG.enemies.color },
-            isEnemy: true
         });
         
-        Matter.World.add(this.world, enemy);
-        return enemy;
+        document.addEventListener('keyup', (e) => {
+            this.keys[e.code] = false;
+        });
+        
+        // Menu button events
+        document.getElementById('startGame').addEventListener('click', () => {
+            this.showLevelSelect();
+        });
+        
+        document.getElementById('shopButton').addEventListener('click', () => {
+            this.showShop();
+        });
+        
+        document.getElementById('backToMenu').addEventListener('click', () => {
+            this.showMainMenu();
+        });
+        
+        document.getElementById('resumeGame').addEventListener('click', () => {
+            this.resumeGame();
+        });
+        
+        document.getElementById('restartLevel').addEventListener('click', () => {
+            this.restartLevel();
+        });
+        
+        document.getElementById('backToLevelSelect').addEventListener('click', () => {
+            this.showLevelSelect();
+        });
+        
+        document.getElementById('backToMainMenu').addEventListener('click', () => {
+            this.showMainMenu();
+        });
+        
+        document.getElementById('retryLevel').addEventListener('click', () => {
+            this.restartLevel();
+        });
+        
+        document.getElementById('nextLevel').addEventListener('click', () => {
+            this.nextLevel();
+        });
+        
+        document.getElementById('backToLevelSelectFromGameOver').addEventListener('click', () => {
+            this.showLevelSelect();
+        });
+        
+        document.getElementById('backFromShop').addEventListener('click', () => {
+            this.showLevelSelect();
+        });
+        
+        // Shop events
+        document.querySelectorAll('.buy-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const item = e.target.dataset.item;
+                this.buyPowerUp(item);
+            });
+        });
     }
     
-    createSlingshot() {
-        // Slingshot posts
-        this.slingshotLeft = Matter.Bodies.rectangle(
-            GAME_CONFIG.slingshot.x - 20, 
-            GAME_CONFIG.slingshot.y, 
-            10, 
-            60, 
-            { isStatic: true, render: { fillStyle: '#8B4513' } }
-        );
-        
-        this.slingshotRight = Matter.Bodies.rectangle(
-            GAME_CONFIG.slingshot.x + 20, 
-            GAME_CONFIG.slingshot.y, 
-            10, 
-            60, 
-            { isStatic: true, render: { fillStyle: '#8B4513' } }
-        );
-        
-        Matter.World.add(this.world, [this.slingshotLeft, this.slingshotRight]);
-    }
-    
-    handleMouseDown(e) {
-        if (this.gameState !== 'playing' || this.shots <= 0) return;
-        
-        const rect = this.canvas.getBoundingClientRect();
-        const mouseX = e.clientX - rect.left;
-        const mouseY = e.clientY - rect.top;
-        
-        this.startSlingshot(mouseX, mouseY);
-    }
-    
-    handleMouseMove(e) {
-        if (!this.slingshotActive) return;
-        
-        const rect = this.canvas.getBoundingClientRect();
-        const mouseX = e.clientX - rect.left;
-        const mouseY = e.clientY - rect.top;
-        
-        this.updateSlingshot(mouseX, mouseY);
-    }
-    
-    handleMouseUp(e) {
-        if (!this.slingshotActive) return;
-        
-        this.launchBird();
-    }
-    
-    handleTouchStart(e) {
-        e.preventDefault();
-        if (this.gameState !== 'playing' || this.shots <= 0) return;
-        
-        const touch = e.touches[0];
-        const rect = this.canvas.getBoundingClientRect();
-        const touchX = touch.clientX - rect.left;
-        const touchY = touch.clientY - rect.top;
-        
-        this.startSlingshot(touchX, touchY);
-    }
-    
-    handleTouchMove(e) {
-        e.preventDefault();
-        if (!this.slingshotActive) return;
-        
-        const touch = e.touches[0];
-        const rect = this.canvas.getBoundingClientRect();
-        const touchX = touch.clientX - rect.left;
-        const touchY = touch.clientY - rect.top;
-        
-        this.updateSlingshot(touchX, touchY);
-    }
-    
-    handleTouchEnd(e) {
-        e.preventDefault();
-        if (!this.slingshotActive) return;
-        
-        this.launchBird();
-    }
-    
-    startSlingshot(x, y) {
-        const distance = Math.sqrt(
-            Math.pow(x - GAME_CONFIG.slingshot.x, 2) + 
-            Math.pow(y - GAME_CONFIG.slingshot.y, 2)
-        );
-        
-        if (distance < 50) {
-            this.slingshotActive = true;
-            this.slingshotPull = { x: 0, y: 0 };
-            this.createBird();
-        }
-    }
-    
-    updateSlingshot(x, y) {
-        if (!this.slingshotActive) return;
-        
-        const pullX = GAME_CONFIG.slingshot.x - x;
-        const pullY = GAME_CONFIG.slingshot.y - y;
-        const distance = Math.sqrt(pullX * pullX + pullY * pullY);
-        
-        const maxPull = GAME_CONFIG.slingshot.maxPull;
-        if (distance > maxPull) {
-            this.slingshotPull.x = (pullX / distance) * maxPull;
-            this.slingshotPull.y = (pullY / distance) * maxPull;
+    loadGameData() {
+        const saved = localStorage.getItem('bombquest_save');
+        if (saved) {
+            const data = JSON.parse(saved);
+            this.coins = data.coins || 0;
+            this.unlockedLevels = data.unlockedLevels || 1;
+            this.playerStats = data.playerStats || {
+                bombs: 1,
+                power: 1,
+                speed: 1,
+                shield: 0
+            };
         } else {
-            this.slingshotPull.x = pullX;
-            this.slingshotPull.y = pullY;
-        }
-        
-        // Update bird position
-        if (this.currentBird) {
-            Matter.Body.setPosition(this.currentBird, {
-                x: GAME_CONFIG.slingshot.x + this.slingshotPull.x,
-                y: GAME_CONFIG.slingshot.y + this.slingshotPull.y
-            });
-        }
-        
-        // Calculate trajectory
-        this.calculateTrajectory();
-    }
-    
-    createBird() {
-        this.currentBird = Matter.Bodies.circle(
-            GAME_CONFIG.slingshot.x, 
-            GAME_CONFIG.slingshot.y, 
-            GAME_CONFIG.bird.radius,
-            {
-                restitution: GAME_CONFIG.bird.restitution,
-                friction: GAME_CONFIG.bird.friction,
-                render: { fillStyle: '#FFD700' },
-                isBird: true
-            }
-        );
-        
-        Matter.World.add(this.world, this.currentBird);
-    }
-    
-    calculateTrajectory() {
-        this.trajectoryPoints = [];
-        const velocityX = this.slingshotPull.x * GAME_CONFIG.slingshot.power;
-        const velocityY = this.slingshotPull.y * GAME_CONFIG.slingshot.power;
-        
-        let x = GAME_CONFIG.slingshot.x + this.slingshotPull.x;
-        let y = GAME_CONFIG.slingshot.y + this.slingshotPull.y;
-        let vx = velocityX;
-        let vy = velocityY;
-        
-        for (let i = 0; i < 30; i++) {
-            this.trajectoryPoints.push({ x, y });
-            
-            x += vx;
-            y += vy;
-            vy += GAME_CONFIG.gravity;
-            
-            if (y > this.canvas.height - 50) break;
+            this.coins = 0;
+            this.unlockedLevels = 1;
+            this.playerStats = {
+                bombs: 1,
+                power: 1,
+                speed: 1,
+                shield: 0
+            };
         }
     }
     
-    launchBird() {
-        if (!this.currentBird || !this.slingshotActive) return;
-        
-        const velocityX = this.slingshotPull.x * GAME_CONFIG.slingshot.power;
-        const velocityY = this.slingshotPull.y * GAME_CONFIG.slingshot.power;
-        
-        Matter.Body.setVelocity(this.currentBird, { x: velocityX, y: velocityY });
-        
-        this.slingshotActive = false;
-        this.slingshotPull = { x: 0, y: 0 };
-        this.trajectoryPoints = [];
-        this.shots--;
-        
-        this.sounds.launch();
-        
-        // Check for game over after a delay
-        setTimeout(() => this.checkGameState(), 3000);
+    saveGameData() {
+        const data = {
+            coins: this.coins,
+            unlockedLevels: this.unlockedLevels,
+            playerStats: this.playerStats
+        };
+        localStorage.setItem('bombquest_save', JSON.stringify(data));
     }
     
-    handleCollision(event) {
-        const pairs = event.pairs;
+    createLevelSelect() {
+        const grid = document.getElementById('levelGrid');
+        grid.innerHTML = '';
         
-        for (let i = 0; i < pairs.length; i++) {
-            const pair = pairs[i];
-            const bodyA = pair.bodyA;
-            const bodyB = pair.bodyB;
-            
-            // Check for block damage
-            if (bodyA.blockType && bodyB.isBird) {
-                this.damageBlock(bodyA);
-            } else if (bodyB.blockType && bodyA.isBird) {
-                this.damageBlock(bodyB);
-            }
-            
-            // Check for enemy hit
-            if (bodyA.isEnemy && bodyB.isBird) {
-                this.hitEnemy(bodyA);
-            } else if (bodyB.isEnemy && bodyA.isBird) {
-                this.hitEnemy(bodyB);
-            }
-            
-            // Play collision sound
-            this.sounds.collision();
-        }
-    }
-    
-    damageBlock(block) {
-        if (block.health) {
-            block.health--;
-            
-            if (block.health <= 0) {
-                this.createParticles(block.position.x, block.position.y, block.render.fillStyle);
-                Matter.World.remove(this.world, block);
-                this.sounds.destruction();
+        for (let level = 1; level <= 10; level++) {
+            for (let stage = 1; stage <= 3; stage++) {
+                const levelNum = (level - 1) * 3 + stage;
+                const isUnlocked = levelNum <= this.unlockedLevels;
+                const isCompleted = this.isLevelCompleted(level, stage);
+                
+                const btn = document.createElement('button');
+                btn.className = `level-btn ${isUnlocked ? 'unlocked' : 'locked'} ${isCompleted ? 'completed' : ''}`;
+                btn.textContent = `${level}-${stage}`;
+                btn.disabled = !isUnlocked;
+                
+                if (isUnlocked) {
+                    btn.addEventListener('click', () => {
+                        this.startLevel(level, stage);
+                    });
+                }
+                
+                grid.appendChild(btn);
             }
         }
     }
     
-    hitEnemy(enemy) {
-        this.createParticles(enemy.position.x, enemy.position.y, GAME_CONFIG.enemies.color);
-        Matter.World.remove(this.world, enemy);
-        
-        // Remove from enemies array
-        const index = this.enemies.indexOf(enemy);
-        if (index > -1) {
-            this.enemies.splice(index, 1);
-        }
-        
-        this.score += GAME_CONFIG.enemies.points;
-        this.sounds.destruction();
+    isLevelCompleted(level, stage) {
+        const completed = JSON.parse(localStorage.getItem('bombquest_completed') || '[]');
+        return completed.includes(`${level}-${stage}`);
     }
     
-    createParticles(x, y, color) {
-        for (let i = 0; i < 8; i++) {
-            this.particles.push({
-                x: x,
-                y: y,
-                vx: (Math.random() - 0.5) * 10,
-                vy: (Math.random() - 0.5) * 10,
-                life: 30,
-                maxLife: 30,
-                color: color,
-                size: Math.random() * 4 + 2
-            });
-        }
-    }
-    
-    updateParticles() {
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const particle = this.particles[i];
+    markLevelCompleted(level, stage) {
+        const completed = JSON.parse(localStorage.getItem('bombquest_completed') || '[]');
+        const levelKey = `${level}-${stage}`;
+        if (!completed.includes(levelKey)) {
+            completed.push(levelKey);
+            localStorage.setItem('bombquest_completed', JSON.stringify(completed));
             
-            particle.x += particle.vx;
-            particle.y += particle.vy;
-            particle.vy += 0.3;
-            particle.life--;
-            
-            if (particle.life <= 0) {
-                this.particles.splice(i, 1);
+            // Unlock next level
+            const nextLevel = (level - 1) * 3 + stage + 1;
+            if (nextLevel > this.unlockedLevels) {
+                this.unlockedLevels = nextLevel;
+                this.saveGameData();
             }
         }
     }
     
-    checkGameState() {
-        if (this.enemies.length === 0) {
-            this.gameState = 'won';
-            this.sounds.victory();
-            this.showGameOver('Victory! All enemies defeated!');
-        } else if (this.shots <= 0) {
-            this.gameState = 'lost';
-            this.sounds.defeat();
-            this.showGameOver('Game Over! Try again!');
-        }
+    showMainMenu() {
+        this.gameState = 'menu';
+        this.hideAllScreens();
+        document.getElementById('mainMenu').classList.add('active');
     }
     
-    showGameOver(message) {
-        document.getElementById('gameOverText').textContent = message;
-        document.getElementById('gameOver').style.display = 'block';
+    showLevelSelect() {
+        this.gameState = 'levelSelect';
+        this.hideAllScreens();
+        document.getElementById('levelSelect').classList.add('active');
+        this.createLevelSelect();
     }
     
-    restart() {
-        this.score = 0;
-        this.shots = 3;
+    showGameScreen() {
         this.gameState = 'playing';
-        this.currentBird = null;
-        this.slingshotActive = false;
-        this.slingshotPull = { x: 0, y: 0 };
-        this.trajectoryPoints = [];
-        this.particles = [];
+        this.hideAllScreens();
+        document.getElementById('gameScreen').classList.add('active');
+    }
+    
+    showPauseMenu() {
+        this.gameState = 'paused';
+        document.getElementById('pauseMenu').classList.add('active');
+    }
+    
+    showGameOverScreen(won = false) {
+        this.gameState = 'gameOver';
+        this.hideAllScreens();
+        document.getElementById('gameOverScreen').classList.add('active');
         
-        document.getElementById('gameOver').style.display = 'none';
+        const title = document.getElementById('gameOverTitle');
+        const stats = document.getElementById('gameOverStats');
+        
+        if (won) {
+            title.textContent = 'LEVEL COMPLETED!';
+            title.style.color = '#4ecdc4';
+            this.markLevelCompleted(this.currentLevel, this.currentStage);
+        } else {
+            title.textContent = 'GAME OVER';
+            title.style.color = '#ff6b6b';
+        }
+        
+        stats.innerHTML = `
+            <div>Coins Collected: ${this.coins}</div>
+            <div>Time Remaining: ${this.timeLeft}s</div>
+            <div>Level: ${this.currentLevel}-${this.currentStage}</div>
+        `;
+        
+        // Show/hide next level button
+        const nextBtn = document.getElementById('nextLevel');
+        nextBtn.style.display = won ? 'block' : 'none';
+    }
+    
+    showShop() {
+        this.gameState = 'shop';
+        this.hideAllScreens();
+        document.getElementById('shopScreen').classList.add('active');
+        document.getElementById('shopCoins').textContent = this.coins;
+        this.updateShopButtons();
+    }
+    
+    hideAllScreens() {
+        document.querySelectorAll('.screen').forEach(screen => {
+            screen.classList.remove('active');
+        });
+    }
+    
+    startLevel(level, stage) {
+        this.currentLevel = level;
+        this.currentStage = stage;
+        this.timeLeft = 120;
+        this.showGameScreen();
+        this.generateLevel();
+        this.startGameTimer();
         this.updateUI();
-        this.createLevel();
+    }
+    
+    generateLevel() {
+        // Clear previous level data
+        this.enemies = [];
+        this.bombs = [];
+        this.explosions = [];
+        this.powerUps = [];
+        this.coins = [];
+        this.walls = [];
+        this.breakableWalls = [];
+        
+        // Create level layout
+        this.createLevelLayout();
+        
+        // Create player
+        this.player = new Player(1, 1, this.playerStats);
+        
+        // Create enemies based on level difficulty
+        this.createEnemies();
+        
+        // Create coins
+        this.createCoins();
+    }
+    
+    createLevelLayout() {
+        // Create border walls
+        for (let x = 0; x < this.cols; x++) {
+            for (let y = 0; y < this.rows; y++) {
+                if (x === 0 || x === this.cols - 1 || y === 0 || y === this.rows - 1) {
+                    this.walls.push(new Wall(x, y));
+                } else if ((x % 2 === 0 && y % 2 === 0)) {
+                    this.walls.push(new Wall(x, y));
+                } else if (Math.random() < 0.3) {
+                    this.breakableWalls.push(new BreakableWall(x, y));
+                }
+            }
+        }
+        
+        // Ensure player starting area is clear
+        this.clearArea(1, 1, 3, 3);
+    }
+    
+    clearArea(x, y, width, height) {
+        this.breakableWalls = this.breakableWalls.filter(wall => 
+            !(wall.x >= x && wall.x < x + width && wall.y >= y && wall.y < y + height)
+        );
+    }
+    
+    createEnemies() {
+        const enemyCount = Math.min(3 + this.currentLevel, 8);
+        for (let i = 0; i < enemyCount; i++) {
+            let x, y;
+            do {
+                x = Math.floor(Math.random() * (this.cols - 2)) + 1;
+                y = Math.floor(Math.random() * (this.rows - 2)) + 1;
+            } while (this.isOccupied(x, y) || (x <= 3 && y <= 3));
+            
+            const enemyType = Math.random() < 0.3 ? 'fast' : 'normal';
+            this.enemies.push(new Enemy(x, y, enemyType));
+        }
+    }
+    
+    createCoins() {
+        const coinCount = 5 + this.currentLevel * 2;
+        for (let i = 0; i < coinCount; i++) {
+            let x, y;
+            do {
+                x = Math.floor(Math.random() * (this.cols - 2)) + 1;
+                y = Math.floor(Math.random() * (this.rows - 2)) + 1;
+            } while (this.isOccupied(x, y));
+            
+            this.coins.push(new Coin(x, y));
+        }
+    }
+    
+    isOccupied(x, y) {
+        return this.walls.some(wall => wall.x === x && wall.y === y) ||
+               this.breakableWalls.some(wall => wall.x === x && wall.y === y) ||
+               this.enemies.some(enemy => enemy.x === x && enemy.y === y) ||
+               this.bombs.some(bomb => bomb.x === x && bomb.y === y) ||
+               (this.player && this.player.x === x && this.player.y === y);
+    }
+    
+    startGameTimer() {
+        if (this.gameTimer) clearInterval(this.gameTimer);
+        this.gameTimer = setInterval(() => {
+            this.timeLeft--;
+            this.updateUI();
+            if (this.timeLeft <= 0) {
+                this.gameOver();
+            }
+        }, 1000);
+    }
+    
+    pauseGame() {
+        if (this.gameState === 'playing') {
+            this.showPauseMenu();
+            if (this.gameTimer) clearInterval(this.gameTimer);
+        }
+    }
+    
+    resumeGame() {
+        if (this.gameState === 'paused') {
+            this.showGameScreen();
+            this.startGameTimer();
+        }
+    }
+    
+    restartLevel() {
+        this.startLevel(this.currentLevel, this.currentStage);
+    }
+    
+    nextLevel() {
+        if (this.currentStage < 3) {
+            this.startLevel(this.currentLevel, this.currentStage + 1);
+        } else if (this.currentLevel < 10) {
+            this.startLevel(this.currentLevel + 1, 1);
+        } else {
+            this.showLevelSelect();
+        }
+    }
+    
+    gameOver() {
+        if (this.gameTimer) clearInterval(this.gameTimer);
+        if (window.soundManager) {
+            window.soundManager.playSound('gameover');
+        }
+        this.showGameOverScreen(false);
+    }
+    
+    levelComplete() {
+        if (this.gameTimer) clearInterval(this.gameTimer);
+        if (window.soundManager) {
+            window.soundManager.playSound('victory');
+        }
+        this.showGameOverScreen(true);
     }
     
     updateUI() {
-        document.getElementById('score').textContent = this.score;
-        document.getElementById('shots').textContent = this.shots;
+        document.getElementById('coinCount').textContent = this.coins;
+        document.getElementById('bombCount').textContent = this.player ? this.player.bombs : 1;
+        document.getElementById('powerCount').textContent = this.player ? this.player.power : 1;
+        document.getElementById('speedCount').textContent = this.player ? this.player.speed : 1;
+        document.getElementById('currentLevel').textContent = `Level ${this.currentLevel}-${this.currentStage}`;
+        document.getElementById('timeLeft').textContent = this.timeLeft;
+    }
+    
+    buyPowerUp(item) {
+        const prices = {
+            bomb: 50,
+            power: 75,
+            speed: 100,
+            shield: 200
+        };
+        
+        const price = prices[item];
+        if (this.coins >= price) {
+            this.coins -= price;
+            this.playerStats[item]++;
+            this.saveGameData();
+            this.updateShopButtons();
+            document.getElementById('shopCoins').textContent = this.coins;
+        }
+    }
+    
+    updateShopButtons() {
+        const prices = { bomb: 50, power: 75, speed: 100, shield: 200 };
+        document.querySelectorAll('.buy-btn').forEach(btn => {
+            const item = btn.dataset.item;
+            const price = prices[item];
+            btn.disabled = this.coins < price;
+        });
+    }
+    
+    gameLoop(currentTime = 0) {
+        const deltaTime = currentTime - this.lastTime;
+        this.lastTime = currentTime;
+        
+        if (this.gameState === 'playing') {
+            this.update(deltaTime);
+            this.render();
+        }
+        
+        this.animationId = requestAnimationFrame((time) => this.gameLoop(time));
+    }
+    
+    update(deltaTime) {
+        // Update player
+        if (this.player) {
+            this.player.update(this.keys, deltaTime, this);
+        }
+        
+        // Update enemies
+        this.enemies.forEach(enemy => enemy.update(deltaTime, this));
+        
+        // Update bombs
+        this.bombs.forEach(bomb => bomb.update(deltaTime, this));
+        
+        // Update explosions
+        this.explosions.forEach(explosion => explosion.update(deltaTime, this));
+        
+        // Update power-ups
+        this.powerUps.forEach(powerUp => powerUp.update(deltaTime, this));
+        
+        // Update coins
+        this.coins.forEach(coin => coin.update(deltaTime, this));
+        
+        // Check collisions
+        this.checkCollisions();
+        
+        // Check win condition
+        if (this.enemies.length === 0) {
+            this.levelComplete();
+        }
+    }
+    
+    checkCollisions() {
+        // Player vs enemies
+        if (this.player) {
+            this.enemies.forEach(enemy => {
+                if (this.player.x === enemy.x && this.player.y === enemy.y) {
+                    if (this.playerStats.shield > 0) {
+                        this.playerStats.shield--;
+                        this.enemies.splice(this.enemies.indexOf(enemy), 1);
+                    } else {
+                        this.gameOver();
+                    }
+                }
+            });
+            
+            // Player vs explosions
+            this.explosions.forEach(explosion => {
+                if (this.player.x === explosion.x && this.player.y === explosion.y) {
+                    if (this.playerStats.shield > 0) {
+                        this.playerStats.shield--;
+                    } else {
+                        this.gameOver();
+                    }
+                }
+            });
+            
+            // Player vs power-ups
+            this.powerUps.forEach((powerUp, index) => {
+                if (this.player.x === powerUp.x && this.player.y === powerUp.y) {
+                    this.collectPowerUp(powerUp);
+                    this.powerUps.splice(index, 1);
+                }
+            });
+            
+            // Player vs coins
+            this.coins.forEach((coin, index) => {
+                if (this.player.x === coin.x && this.player.y === coin.y) {
+                    this.coins += coin.value;
+                    this.coins.splice(index, 1);
+                    this.createCoinParticle(coin.x, coin.y);
+                    if (window.soundManager) {
+                        window.soundManager.playSound('coin');
+                    }
+                }
+            });
+        }
+        
+        // Enemies vs explosions
+        this.enemies.forEach((enemy, enemyIndex) => {
+            this.explosions.forEach(explosion => {
+                if (enemy.x === explosion.x && enemy.y === explosion.y) {
+                    this.enemies.splice(enemyIndex, 1);
+                }
+            });
+        });
+        
+        // Explosions vs breakable walls
+        this.explosions.forEach(explosion => {
+            this.breakableWalls.forEach((wall, wallIndex) => {
+                if (wall.x === explosion.x && wall.y === explosion.y) {
+                    this.breakableWalls.splice(wallIndex, 1);
+                    // Chance to drop power-up
+                    if (Math.random() < 0.3) {
+                        this.powerUps.push(new PowerUp(wall.x, wall.y));
+                    }
+                }
+            });
+        });
+    }
+    
+    collectPowerUp(powerUp) {
+        switch (powerUp.type) {
+            case 'bomb':
+                this.player.bombs++;
+                break;
+            case 'power':
+                this.player.power++;
+                break;
+            case 'speed':
+                this.player.speed++;
+                break;
+            case 'shield':
+                this.playerStats.shield++;
+                break;
+        }
+        if (window.soundManager) {
+            window.soundManager.playSound('powerup');
+        }
+    }
+    
+    createCoinParticle(x, y) {
+        const particle = document.createElement('div');
+        particle.className = 'particle coin-particle';
+        particle.textContent = '💎';
+        particle.style.left = (x * this.tileSize + 16) + 'px';
+        particle.style.top = (y * this.tileSize + 16) + 'px';
+        particle.style.position = 'absolute';
+        particle.style.fontSize = '20px';
+        particle.style.pointerEvents = 'none';
+        particle.style.zIndex = '1000';
+        
+        document.body.appendChild(particle);
+        
+        setTimeout(() => {
+            document.body.removeChild(particle);
+        }, 600);
     }
     
     render() {
         // Clear canvas
-        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        
-        // Draw background
-        const gradient = this.ctx.createLinearGradient(0, 0, 0, this.canvas.height);
-        gradient.addColorStop(0, '#87CEEB');
-        gradient.addColorStop(1, '#98FB98');
-        this.ctx.fillStyle = gradient;
+        this.ctx.fillStyle = '#0f1419';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         
-        // Draw trajectory
-        if (this.trajectoryPoints.length > 0) {
-            this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-            this.ctx.lineWidth = 2;
-            this.ctx.setLineDash([5, 5]);
-            this.ctx.beginPath();
-            
-            for (let i = 0; i < this.trajectoryPoints.length; i++) {
-                const point = this.trajectoryPoints[i];
-                if (i === 0) {
-                    this.ctx.moveTo(point.x, point.y);
-                } else {
-                    this.ctx.lineTo(point.x, point.y);
-                }
-            }
-            this.ctx.stroke();
-            this.ctx.setLineDash([]);
+        // Render walls
+        this.walls.forEach(wall => wall.render(this.ctx, this.tileSize));
+        
+        // Render breakable walls
+        this.breakableWalls.forEach(wall => wall.render(this.ctx, this.tileSize));
+        
+        // Render coins
+        this.coins.forEach(coin => coin.render(this.ctx, this.tileSize));
+        
+        // Render power-ups
+        this.powerUps.forEach(powerUp => powerUp.render(this.ctx, this.tileSize));
+        
+        // Render bombs
+        this.bombs.forEach(bomb => bomb.render(this.ctx, this.tileSize));
+        
+        // Render explosions
+        this.explosions.forEach(explosion => explosion.render(this.ctx, this.tileSize));
+        
+        // Render enemies
+        this.enemies.forEach(enemy => enemy.render(this.ctx, this.tileSize));
+        
+        // Render player
+        if (this.player) {
+            this.player.render(this.ctx, this.tileSize);
         }
-        
-        // Draw slingshot band
-        if (this.slingshotActive && this.currentBird) {
-            this.ctx.strokeStyle = '#8B4513';
-            this.ctx.lineWidth = 4;
-            this.ctx.beginPath();
-            
-            // Left band
-            this.ctx.moveTo(GAME_CONFIG.slingshot.x - 20, GAME_CONFIG.slingshot.y - 30);
-            this.ctx.lineTo(this.currentBird.position.x, this.currentBird.position.y);
-            
-            // Right band
-            this.ctx.moveTo(GAME_CONFIG.slingshot.x + 20, GAME_CONFIG.slingshot.y - 30);
-            this.ctx.lineTo(this.currentBird.position.x, this.currentBird.position.y);
-            
-            this.ctx.stroke();
-        }
-        
-        // Draw Matter.js bodies
-        const bodies = Matter.Composite.allBodies(this.world);
-        for (let i = 0; i < bodies.length; i++) {
-            const body = bodies[i];
-            this.drawBody(body);
-        }
-        
-        // Draw particles
-        this.drawParticles();
-        
-        // Update UI
-        this.updateUI();
-    }
-    
-    drawBody(body) {
-        this.ctx.save();
-        this.ctx.translate(body.position.x, body.position.y);
-        this.ctx.rotate(body.angle);
-        
-        if (body.circleRadius) {
-            // Circle
-            this.ctx.beginPath();
-            this.ctx.arc(0, 0, body.circleRadius, 0, Math.PI * 2);
-            this.ctx.fillStyle = body.render.fillStyle || '#FFD700';
-            this.ctx.fill();
-            this.ctx.strokeStyle = '#000';
-            this.ctx.lineWidth = 2;
-            this.ctx.stroke();
-            
-            // Draw eyes for birds and enemies
-            if (body.isBird || body.isEnemy) {
-                this.ctx.fillStyle = '#000';
-                this.ctx.beginPath();
-                this.ctx.arc(-5, -5, 2, 0, Math.PI * 2);
-                this.ctx.fill();
-                this.ctx.beginPath();
-                this.ctx.arc(5, -5, 2, 0, Math.PI * 2);
-                this.ctx.fill();
-            }
-        } else {
-            // Rectangle
-            this.ctx.fillStyle = body.render.fillStyle || '#8B4513';
-            const rectX = -body.bounds.max.x + body.position.x;
-            const rectY = -body.bounds.max.y + body.position.y;
-            const rectWidth = body.bounds.max.x - body.bounds.min.x;
-            const rectHeight = body.bounds.max.y - body.bounds.min.y;
-            this.ctx.fillRect(rectX, rectY, rectWidth, rectHeight);
-            this.ctx.strokeStyle = '#000';
-            this.ctx.lineWidth = 1;
-            this.ctx.strokeRect(rectX, rectY, rectWidth, rectHeight);
-        }
-        
-        this.ctx.restore();
-    }
-    
-    drawParticles() {
-        for (const particle of this.particles) {
-            const alpha = particle.life / particle.maxLife;
-            this.ctx.save();
-            this.ctx.globalAlpha = alpha;
-            this.ctx.fillStyle = particle.color;
-            this.ctx.beginPath();
-            this.ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-            this.ctx.fill();
-            this.ctx.restore();
-        }
-    }
-    
-    gameLoop() {
-        Matter.Engine.update(this.engine);
-        this.updateParticles();
-        this.render();
-        requestAnimationFrame(() => this.gameLoop());
     }
 }
 
-// Start the game when the page loads
-window.addEventListener('load', () => {
-    new Game();
+// Initialize game when page loads
+document.addEventListener('DOMContentLoaded', () => {
+    window.game = new GameEngine();
 });

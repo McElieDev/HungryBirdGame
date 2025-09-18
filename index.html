@@ -3,137 +3,137 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Angry Birds Clone - Physics Game</title>
-    <style>
-        body {
-            margin: 0;
-            padding: 0;
-            background: linear-gradient(to bottom, #87CEEB 0%, #98FB98 100%);
-            font-family: 'Arial', sans-serif;
-            overflow: hidden;
-            user-select: none;
-        }
-        
-        #gameContainer {
-            position: relative;
-            width: 100vw;
-            height: 100vh;
-        }
-        
-        #gameCanvas {
-            display: block;
-            background: linear-gradient(to bottom, #87CEEB 0%, #98FB98 100%);
-            cursor: crosshair;
-        }
-        
-        #ui {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            z-index: 10;
-            color: white;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
-            font-size: 18px;
-            font-weight: bold;
-        }
-        
-        #restartBtn {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            z-index: 10;
-            padding: 10px 20px;
-            background: #FF6B6B;
-            color: white;
-            border: none;
-            border-radius: 25px;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
-            transition: all 0.3s ease;
-        }
-        
-        #restartBtn:hover {
-            background: #FF5252;
-            transform: translateY(-2px);
-            box-shadow: 0 6px 12px rgba(0,0,0,0.4);
-        }
-        
-        #gameOver {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(0,0,0,0.8);
-            color: white;
-            padding: 30px;
-            border-radius: 20px;
-            text-align: center;
-            font-size: 24px;
-            font-weight: bold;
-            z-index: 20;
-            display: none;
-        }
-        
-        #trajectory {
-            position: absolute;
-            pointer-events: none;
-            z-index: 5;
-        }
-    </style>
+    <title>BombQuest - Ultimate Bomberman Adventure</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@300;400;500&display=swap" rel="stylesheet">
 </head>
 <body>
     <div id="gameContainer">
-        <canvas id="gameCanvas"></canvas>
-        <div id="ui">
-            <div>Score: <span id="score">0</span></div>
-            <div>Shots: <span id="shots">3</span></div>
+        <!-- Main Menu -->
+        <div id="mainMenu" class="screen active">
+            <div class="menu-content">
+                <h1 class="game-title">BOMBQUEST</h1>
+                <p class="game-subtitle">Ultimate Bomberman Adventure</p>
+                <div class="menu-buttons">
+                    <button id="startGame" class="menu-btn primary">START GAME</button>
+                    <button id="shopButton" class="menu-btn">SHOP</button>
+                    <button id="settings" class="menu-btn">SETTINGS</button>
+                    <button id="credits" class="menu-btn">CREDITS</button>
+                </div>
+            </div>
         </div>
-        <button id="restartBtn">Restart</button>
-        <div id="gameOver">
-            <div id="gameOverText"></div>
-            <button id="playAgainBtn" style="margin-top: 20px; padding: 10px 20px; background: #4CAF50; color: white; border: none; border-radius: 10px; font-size: 16px; cursor: pointer;">Play Again</button>
+
+        <!-- Level Select -->
+        <div id="levelSelect" class="screen">
+            <div class="level-content">
+                <h2>SELECT LEVEL</h2>
+                <div id="levelGrid" class="level-grid"></div>
+                <button id="backToMenu" class="menu-btn">BACK TO MENU</button>
+            </div>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="gameScreen" class="screen">
+            <div class="game-ui">
+                <div class="ui-top">
+                    <div class="player-stats">
+                        <div class="stat">
+                            <span class="stat-icon">💎</span>
+                            <span id="coinCount">0</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-icon">💣</span>
+                            <span id="bombCount">1</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-icon">🔥</span>
+                            <span id="powerCount">1</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-icon">👟</span>
+                            <span id="speedCount">1</span>
+                        </div>
+                    </div>
+                    <div class="level-info">
+                        <span id="currentLevel">Level 1-1</span>
+                        <span id="timeLeft">120</span>
+                    </div>
+                </div>
+                <canvas id="gameCanvas" width="800" height="600"></canvas>
+                <div class="ui-bottom">
+                    <div class="controls-hint">
+                        <span>WASD/Arrow Keys: Move | SPACE: Place Bomb | P: Pause</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pause Menu -->
+        <div id="pauseMenu" class="screen overlay">
+            <div class="menu-content">
+                <h2>GAME PAUSED</h2>
+                <div class="menu-buttons">
+                    <button id="resumeGame" class="menu-btn primary">RESUME</button>
+                    <button id="restartLevel" class="menu-btn">RESTART LEVEL</button>
+                    <button id="backToLevelSelect" class="menu-btn">LEVEL SELECT</button>
+                    <button id="backToMainMenu" class="menu-btn">MAIN MENU</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="screen overlay">
+            <div class="menu-content">
+                <h2 id="gameOverTitle">GAME OVER</h2>
+                <div id="gameOverStats" class="game-stats"></div>
+                <div class="menu-buttons">
+                    <button id="retryLevel" class="menu-btn primary">RETRY</button>
+                    <button id="nextLevel" class="menu-btn">NEXT LEVEL</button>
+                    <button id="backToLevelSelectFromGameOver" class="menu-btn">LEVEL SELECT</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Shop Screen -->
+        <div id="shopScreen" class="screen">
+            <div class="shop-content">
+                <h2>POWER-UP SHOP</h2>
+                <div class="shop-grid">
+                    <div class="shop-item" data-item="bomb">
+                        <div class="item-icon">💣</div>
+                        <div class="item-name">Extra Bomb</div>
+                        <div class="item-price">50 coins</div>
+                        <button class="buy-btn" data-item="bomb">BUY</button>
+                    </div>
+                    <div class="shop-item" data-item="power">
+                        <div class="item-icon">🔥</div>
+                        <div class="item-name">Bomb Power</div>
+                        <div class="item-price">75 coins</div>
+                        <button class="buy-btn" data-item="power">BUY</button>
+                    </div>
+                    <div class="shop-item" data-item="speed">
+                        <div class="item-icon">👟</div>
+                        <div class="item-name">Speed Boost</div>
+                        <div class="item-price">100 coins</div>
+                        <button class="buy-btn" data-item="speed">BUY</button>
+                    </div>
+                    <div class="shop-item" data-item="shield">
+                        <div class="item-icon">🛡️</div>
+                        <div class="item-name">Shield</div>
+                        <div class="item-price">200 coins</div>
+                        <button class="buy-btn" data-item="shield">BUY</button>
+                    </div>
+                </div>
+                <div class="shop-footer">
+                    <div class="coins-display">Coins: <span id="shopCoins">0</span></div>
+                    <button id="backFromShop" class="menu-btn">BACK</button>
+                </div>
+            </div>
         </div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <script src="sounds.js"></script>
+    <script src="objects.js"></script>
     <script src="game.js"></script>
 </body>
 </html>
-=======
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Sling Pals - Angry Birds Inspired</title>
-  <link rel="stylesheet" href="./style.css" />
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&display=swap" rel="stylesheet">
-</head>
-<body>
-  <div id="hud">
-    <div class="left">
-      <div class="score">Score: <span id="score">0</span></div>
-      <div class="shots">Shots: <span id="shots">3</span></div>
-    </div>
-    <div class="right">
-      <button id="restart" class="btn">Restart</button>
-      <button id="next" class="btn" style="display:none">Next Level</button>
-    </div>
-  </div>
-
-  <canvas id="game"></canvas>
-
-  <div id="message" class="hidden">
-    <div id="message-text"></div>
-    <button id="message-button" class="btn primary">Play Again</button>
-  </div>
-
-  <script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
-  <script src="./src/levels.js"></script>
-  <script src="./src/audio.js"></script>
-  <script src="./src/main.js"></script>
-</body>
-</html>
-
